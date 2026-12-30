@@ -21,7 +21,6 @@ import {
   type UserTranscription,
   type AgentTranscription,
 } from 'agora-agent-client-toolkit';
-import { AgentVisualizer } from 'agora-agent-uikit';
 import { MicButtonWithVisualizer } from 'agora-agent-uikit/rtc';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import {
@@ -31,6 +30,9 @@ import {
   normalizeTimestampMs,
   normalizeTranscript,
 } from '@/lib/conversation';
+import { HEROES, MAX_MISSION_NOTES, type HeroId } from '@/lib/heroes';
+import { HeroAvatar, type HeroMood } from './HeroAvatar';
+import { HeroStrip } from './HeroPicker';
 import { MicrophoneSelector } from './MicrophoneSelector';
 import {
   getConversationIssueSeverity,
@@ -50,6 +52,16 @@ const MAX_CONNECTION_ISSUES = 6;
 
 type AgoraRtcWithParameters = typeof AgoraRTC & {
   setParameter?: (key: string, value: unknown) => void;
+};
+
+const MOODS: Record<ReturnType<typeof mapAgentVisualizerState>, { mood: HeroMood; label: string }> = {
+  'not-joined': { mood: 'away', label: 'On the way...' },
+  joining: { mood: 'away', label: 'Connecting...' },
+  ambient: { mood: 'idle', label: 'Ready' },
+  listening: { mood: 'listening', label: 'Listening' },
+  analyzing: { mood: 'thinking', label: 'Thinking' },
+  talking: { mood: 'talking', label: 'Speaking' },
+  disconnected: { mood: 'away', label: 'Disconnected' },
 };
 
 // Payload shape for signaling-level errors forwarded by the agent over RTM.
@@ -93,6 +105,9 @@ function isRtmSalStatusPayload(value: unknown): value is RtmSalStatusPayload {
 export default function ConversationComponent({
   agoraData,
   model,
+  heroId,
+  isSwitching,
+  onSwitchHero,
   rtmClient,
   onTokenWillExpire,
   onEndConversation,
@@ -470,8 +485,24 @@ export default function ConversationComponent({
     onEndConversation();
   }, [onEndConversation]);
 
+  const hero = HEROES[heroId];
+  const { mood, label: moodLabel } = isSwitching
+    ? { mood: 'away' as const, label: 'Calling the next hero...' }
+    : MOODS[visualizerState];
+
+  // The next hero gets the last few turns, so the mission carries on.
+  const handleSwitchHero = (next: HeroId) => {
+    const notes = messageList
+      .slice(-8)
+      .map((m) => `${String(m.uid) === agentUID ? hero.name : 'Commander'}: ${m.text}`)
+      .join('\n')
+      .slice(-MAX_MISSION_NOTES);
+    onSwitchHero(next, notes);
+  };
+
   return (
     <QuickstartConversationLayout
+      title={`${hero.name} · ${hero.title}`}
       statusPanel={
         <ConnectionStatusPanel
           connectionState={connectionState}
@@ -487,15 +518,18 @@ export default function ConversationComponent({
           messageList={messageList}
           currentInProgressMessage={currentInProgressMessage}
           agentUID={agentUID}
+          agentName={hero.name}
         />
       }
       visualizer={
         <div
-          className="relative flex h-full min-h-[20rem] w-full max-w-4xl items-center justify-center"
+          className="relative flex h-full min-h-[18rem] w-full max-w-4xl flex-col items-center justify-center gap-3"
           role="region"
-          aria-label="AI agent status visualization"
+          aria-label={`${hero.roman} on the call`}
         >
-          <AgentVisualizer state={visualizerState} size="lg" />
+          <HeroAvatar heroId={heroId} mood={mood} className="min-h-0 w-auto max-w-full flex-1 lg:max-h-[30rem]" />
+          <p className="text-base font-medium" aria-live="polite">{moodLabel}</p>
+          <HeroStrip compact activeId={heroId} onSelect={handleSwitchHero} disabled={isSwitching} />
           {remoteUsers.map((user) => (
             <div key={user.uid} className="hidden">
               <RemoteUser user={user} />

@@ -1,4 +1,5 @@
 import type { RTMClient } from 'agora-rtm';
+import type { HeroId } from '@/lib/heroes';
 import type { SupportedModel, ThinkingLevel } from '@/lib/gemini-live-models';
 
 export interface AgoraTokenData {
@@ -15,6 +16,10 @@ export interface ClientStartRequest {
   model?: SupportedModel;
   /** Sent as `mllm.params.thinking_level`; omitted when unset (model default). */
   thinking_level?: ThinkingLevel;
+  /** Which Marudhar Dal hero answers; omitted uses lib/agent-persona.ts. */
+  hero_id?: HeroId;
+  /** Recent transcript carried over when switching hero mid-mission. */
+  mission_notes?: string;
 }
 
 export interface StopConversationRequest {
@@ -36,6 +41,9 @@ export interface ConversationComponentProps {
   agoraData: AgoraTokenData;
   /** Model the agent was started with, shown in the in-call pipeline chip. */
   model: SupportedModel;
+  heroId: HeroId;
+  isSwitching: boolean;
+  onSwitchHero: (next: HeroId, missionNotes: string) => void;
   rtmClient: RTMClient;
   onTokenWillExpire: (uid: string) => Promise<AgoraRenewalTokens>;
   onEndConversation: () => void;

@@ -12,7 +12,8 @@ import type {
 } from '../types/conversation';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LoadingSkeleton } from './LoadingSkeleton';
-import { QuickstartPreCallCard } from './QuickstartPreCallCard';
+import { HeroPicker } from './HeroPicker';
+import { HEROES, HERO_IDS, type HeroId } from '@/lib/heroes';
 import {
   DEFAULT_MODEL,
   buildModelRequestFields,
@@ -63,6 +64,7 @@ const AgoraProvider = dynamic(
 
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
+  const [heroId, setHeroId] = useState<HeroId>(HERO_IDS[0]);
   // undefined = model default: the route omits mllm.params.thinking_level.
   const [model, setModel] = useState<SupportedModel>(DEFAULT_MODEL);
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel | undefined>(undefined);
@@ -77,12 +79,10 @@ export default function LandingPage() {
   const [error, setError] = useState<string | null>(null);
   const [agoraData, setAgoraData] = useState<AgoraTokenData | null>(null);
   const [rtmClient, setRtmClient] = useState<RTMClient | null>(null);
-  const [agentJoinError, setAgentJoinError] = useState(false);
 
-  const handleStartConversation = async () => {
+  const handleStartConversation = async (callHeroId: HeroId, missionNotes?: string) => {
     setIsLoading(true);
     setError(null);
-    setAgentJoinError(false);
 
     try {
       // 1. Fetch RTC token + channel
@@ -99,7 +99,7 @@ export default function LandingPage() {
 
       // 2. Run agent invite and RTM setup in parallel — both only need the token response.
       //    RTM must be ready before ConversationComponent mounts so AgoraVoiceAI
-      //    can subscribe immediately. Agent invite is non-fatal.
+      //    can subscribe immediately. If the hero can't join, we return to the picker.
       const [agentData, rtm] = await Promise.all([
         // 2a. Start the AI agent
         fetch('/api/invite-agent', {
@@ -111,18 +111,16 @@ export default function LandingPage() {
             // The selected model, plus a thinking level only when the model
             // supports one and one is set (omitted so the model default applies).
             ...buildModelRequestFields(model, thinkingLevel),
+            hero_id: callHeroId,
+            ...(missionNotes && { mission_notes: missionNotes }),
           } as ClientStartRequest),
         })
           .then(async (res) => {
-            if (!res.ok) {
-              setAgentJoinError(true);
-              return null;
-            }
+            if (!res.ok) return null;
             return res.json() as Promise<AgentResponse>;
           })
           .catch((err) => {
             console.error('Failed to start conversation with agent:', err);
-            setAgentJoinError(true);
             return null;
           }),
 
@@ -140,9 +138,15 @@ export default function LandingPage() {
         })(),
       ]);
 
+      if (!agentData) {
+        rtm.logout().catch(() => {});
+        setError(`${HEROES[callHeroId].roman} didn't answer. Please call again.`);
+        return;
+      }
+
       // 3. All dependencies ready — store state and show conversation
       setRtmClient(rtm);
-      setAgoraData({ ...responseData, agentId: agentData?.agent_id });
+      setAgoraData({ ...responseData, agentId: agentData.agent_id });
       setShowConversation(true);
     } catch (err) {
       setError('Failed to start conversation. Please try again.');
@@ -214,6 +218,15 @@ export default function LandingPage() {
     setShowConversation(false);
   };
 
+  // Hang up on the current hero, then call the next one with a short recap.
+  const handleSwitchHero = async (next: HeroId, missionNotes: string) => {
+    if (isLoading || next === heroId) return;
+    setIsLoading(true);
+    await handleEndConversation();
+    setHeroId(next);
+    await handleStartConversation(next, missionNotes);
+  };
+
   return (
     <div className="relative flex h-dvh min-h-screen flex-col overflow-hidden bg-background text-foreground">
       {/* Hero shell: either shows the pre-call CTA or swaps in the live conversation experience. */}
@@ -221,21 +234,23 @@ export default function LandingPage() {
         className={`flex min-h-0 flex-1 flex-col ${
           showConversation
             ? 'items-stretch justify-start'
-            : 'items-center justify-center'
+            : 'items-stretch'
         }`}
       >
         <div
           className={`z-10 flex min-h-0 flex-1 flex-col ${
             showConversation
               ? 'h-full w-full max-w-none items-stretch gap-0 px-0 text-left'
-              : 'w-full max-w-none items-center justify-center px-4 text-center'
+              : 'w-full max-w-none'
           }`}
         >
           {!showConversation ? (
-            <QuickstartPreCallCard
+            <HeroPicker
+              heroId={heroId}
+              onHeroChange={setHeroId}
               isLoading={isLoading}
               error={error}
-              onStartConversation={handleStartConversation}
+              onStart={() => handleStartConversation(heroId)}
               model={model}
               onModelChange={(next) => {
                 setModel(next);
@@ -247,13 +262,6 @@ export default function LandingPage() {
             />
           ) : agoraData && rtmClient ? (
             <>
-              {/* Non-fatal invite warning: the browser session can still render even if agent start failed. */}
-              {agentJoinError && (
-                <div className="p-3 bg-destructive/10 rounded-md text-destructive text-sm max-w-sm">
-                  Failed to connect with AI agent. The conversation may not work
-                  as expected.
-                </div>
-              )}
               {/* Browser-only conversation mount: RTC provider, error boundary, and lazy-loaded call UI. */}
               <Suspense fallback={<LoadingSkeleton />}>
                 <ErrorBoundary>
@@ -261,6 +269,9 @@ export default function LandingPage() {
                     <ConversationComponent
                       agoraData={agoraData}
                       model={model}
+                      heroId={heroId}
+                      isSwitching={isLoading}
+                      onSwitchHero={handleSwitchHero}
                       rtmClient={rtmClient}
                       onTokenWillExpire={handleTokenWillExpire}
                       onEndConversation={handleEndConversation}

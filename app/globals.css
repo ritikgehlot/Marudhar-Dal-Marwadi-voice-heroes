@@ -228,3 +228,41 @@ body {
   border: 2px solid hsl(var(--primary));
   background: #101010;
 }
+
+/* --- Marudhar Dal hero avatars --- */
+.hero-avatar { display: block; }
+.hero-avatar .hero-mouth { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.hero-avatar .hero-eyes { transform-box: fill-box; transform-origin: center; animation: hero-blink 5.2s infinite; }
+.hero-avatar .hero-halo { transform-box: fill-box; transform-origin: center; }
+.hero-avatar .hero-body { animation: hero-breathe 4.5s ease-in-out infinite; }
+.hero-avatar .hero-drift { animation: hero-drift 5s ease-in-out infinite; }
+.hero-avatar .hero-float { animation: hero-float 4s ease-in-out infinite; }
+.hero-avatar .hero-sway { animation: hero-sway 5s ease-in-out infinite; }
+.hero-avatar .hero-spin { animation: hero-spin 80s linear infinite; }
+.hero-avatar .hero-wing { transform-origin: 100px 300px; animation: hero-wing 3.6s ease-in-out infinite; }
+.hero-avatar .hero-glow { animation: hero-glow 3.5s ease-in-out infinite; }
+
+.hero-avatar[data-mood='talking'] .hero-smile { opacity: 0; }
+.hero-avatar[data-mood='talking'] .hero-mouth { opacity: 1; animation: hero-talk 0.42s ease-in-out infinite; }
+.hero-avatar[data-mood='talking'] .hero-beak-low { animation: hero-beak 0.36s ease-in-out infinite; }
+.hero-avatar[data-mood='talking'] .hero-halo { animation: hero-pulse 0.9s ease-in-out infinite; }
+.hero-avatar[data-mood='listening'] .hero-halo { animation: hero-pulse 2.6s ease-in-out infinite; }
+.hero-avatar[data-mood='thinking'] .hero-iris { transform: translate(3px, -3px); }
+.hero-avatar[data-mood='thinking'] .hero-spin { animation-duration: 8s; }
+.hero-avatar[data-mood='away'] { filter: grayscale(0.7) brightness(0.7); }
+
+@keyframes hero-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
+@keyframes hero-breathe { 50% { transform: translateY(3px); } }
+@keyframes hero-drift { 50% { transform: translate(8px, -5px); } }
+@keyframes hero-float { 50% { transform: translateY(-9px); } }
+@keyframes hero-sway { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }
+@keyframes hero-spin { to { transform: rotate(360deg); } }
+@keyframes hero-wing { 50% { transform: rotate(-5deg); } }
+@keyframes hero-glow { 50% { opacity: 0.55; } }
+@keyframes hero-talk { 0%, 100% { transform: scale(0.9, 0.3); } 35% { transform: scale(1, 1.1); } 65% { transform: scale(0.8, 0.65); } }
+@keyframes hero-beak { 50% { transform: translateY(8px); } }
+@keyframes hero-pulse { 50% { transform: scale(1.14); opacity: 0.34; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-avatar * { animation: none !important; }
+}

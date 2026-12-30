@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 
 type QuickstartConversationLayoutProps = {
+  title: string;
   statusPanel: ReactNode;
   pipelineMetrics: ReactNode;
   transcriptPanel: ReactNode;
@@ -14,6 +15,7 @@ type QuickstartConversationLayoutProps = {
 };
 
 export function QuickstartConversationLayout({
+  title,
   statusPanel,
   pipelineMetrics,
   transcriptPanel,
@@ -33,8 +35,8 @@ export function QuickstartConversationLayout({
             className="h-10 w-10 shrink-0 object-contain"
           />
           <div className="flex min-w-0 flex-col justify-center gap-1">
-            <span className="truncate text-lg font-semibold leading-none tracking-[-0.025em] text-foreground">
-              Agora Conversational AI
+            <span className="truncate text-lg font-semibold leading-snug text-foreground">
+              {title}
             </span>
             {pipelineMetrics}
           </div>

@@ -12,6 +12,7 @@ import {
 import { ClientStartRequest, AgentResponse } from '@/types/conversation';
 import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import { AGENT_GREETING, AGENT_INSTRUCTIONS } from '@/lib/agent-persona';
+import { HEROES, buildHeroInstructions, isHeroId } from '@/lib/heroes';
 import {
   DEFAULT_MODEL,
   GEMINI_LIVE_1_MODEL,
@@ -64,6 +65,8 @@ export async function POST(request: NextRequest) {
       channel_name,
       model: selectedModel = DEFAULT_MODEL,
       thinking_level,
+      hero_id,
+      mission_notes,
     } = body;
 
     // Validate required env vars on first request so misconfiguration surfaces
@@ -97,6 +100,20 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    if (hero_id !== undefined && !isHeroId(hero_id)) {
+      return NextResponse.json({ error: 'Unknown hero_id' }, { status: 400 });
+    }
+    if (mission_notes !== undefined && typeof mission_notes !== 'string') {
+      return NextResponse.json({ error: 'mission_notes must be text' }, { status: 400 });
+    }
+
+    // A hero brings their own voice and words; without one, use lib/agent-persona.ts.
+    const hero = hero_id ? HEROES[hero_id] : undefined;
+    const instructions = hero
+      ? buildHeroInstructions(hero, mission_notes)
+      : AGENT_INSTRUCTIONS;
+    const greetingMessage = hero?.greeting ?? AGENT_GREETING;
 
     // --- 2. Build and start the agent ---
 
@@ -134,16 +151,16 @@ export async function POST(request: NextRequest) {
         selectedModel === GEMINI_LIVE_DUPLEX_1_MODEL
           ? new GeminiLiveDuplex({
               apiKey: requireEnv('GOOGLE_API_KEY'),
-              instructions: AGENT_INSTRUCTIONS,
-              greetingMessage: AGENT_GREETING,
+              instructions,
+              greetingMessage,
               ...(thinking_level !== undefined && { thinkingLevel: thinking_level }),
             })
           : new GeminiLive({
             apiKey: requireEnv('GOOGLE_API_KEY'),
             model: SDK_MODELS[selectedModel],
-            // Persona (see lib/agent-persona.ts).
-            instructions: AGENT_INSTRUCTIONS,
-            greetingMessage: AGENT_GREETING,
+            voice: hero?.voice ?? 'Charon',
+            instructions,
+            greetingMessage,
             ...(thinking_level !== undefined && { thinkingLevel: thinking_level }),
             // MLLM has no ASR stage, so these flags are the only source of
             // transcript events for the browser transcript panel.
@@ -153,13 +170,22 @@ export async function POST(request: NextRequest) {
       );
 
     // remoteUids restricts the agent to only process audio from this user
-    const session = agent.createSession({
-      channel: channel_name,
-      agentUid,
-      remoteUids: [requester_id],
-    });
+    const startAgent = () =>
+      agent
+        .createSession({ channel: channel_name, agentUid, remoteUids: [requester_id] })
+        .start();
 
-    const agentId = await session.start();
+    // Agora answers 503 "Retry later" when briefly busy, so try twice more.
+    let agentId = '';
+    for (let attempt = 0; !agentId; attempt++) {
+      try {
+        agentId = await startAgent();
+      } catch (error) {
+        const busy = (error as { statusCode?: number } | null)?.statusCode === 503;
+        if (!busy || attempt >= 2) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+      }
+    }
 
     return NextResponse.json({
       agent_id: agentId,

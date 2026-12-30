@@ -8,9 +8,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Gemini Live voice agent | Agora',
+  title: 'मरुधर दल | Marwadi voice heroes',
   description:
-    "Next.js quickstart: real-time voice agent with live transcript, streaming audio, and low latency from Agora's Conversational AI Engine—API routes in one repo.",
+    'Call six original Marwadi heroes and give them their mission.',
   icons: {
     icon: [
       { url: '/favicon.ico' },
